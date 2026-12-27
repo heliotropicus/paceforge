@@ -874,19 +874,7 @@ export function simulateActivity(routePts, config) {
     wristTempState += (targetWrist - wristTempState) * 0.008;
     r.temp = wristTempState + gaussianRand(rng) * 0.08;
 
-    // --- CALORIES (kcal/sec) ---
-    let kcalPerSec = 0;
-    if (isCycling) {
-      // Gross mechanical efficiency ~24%: 1 kJ mechanical work ≈ 1 kcal metabolic burn!
-      kcalPerSec = (power / 1000) * 1.01 + (1.25 * weightKg) / 3600;
-    } else {
-      // Running metabolic energy: ~1.036 kcal/kg/km * Minetti grade ratio (blended with HR Keytel for realism)
-      const mechKcalSec = 1.036 * weightKg * (v / 1000) * minettiCostRatio(g);
-      const hrKcalMin = Math.max(1.5, (-55.0969 + 0.6309 * r.hr + 0.1988 * weightKg + 0.2017 * Number(config.age ?? 28)) / 4.184);
-      kcalPerSec = mechKcalSec * 0.65 + (hrKcalMin / 60) * 0.35;
-    }
-    totalKcal += kcalPerSec;
-    r.kcalAccum = totalKcal;
+    // --- CALORIES (computed after targetAvgHr steering below so HR matches final curve) ---
 
     // --- ZONE ACCUMULATION ---
     if (r.hr < hrZoneBounds[0]) hrZonesSec[0]++;
@@ -925,6 +913,25 @@ export function simulateActivity(routePts, config) {
       else if (nextHr < hrZoneBounds[3]) hrZonesSec[3]++;
       else hrZonesSec[4]++;
     }
+  }
+
+  // Active calorie burn (computed on final steered HR & power — matches Suunto/Strava without double-counting BMR)
+  totalKcal = 0;
+  const hrrSpan = Math.max(40, maxHr - restHr);
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i];
+    let kcalPerSec = 0;
+    if (isCycling) {
+      // Power-meter standard: gross efficiency ~24% => 1 kJ mechanical work ≈ 1.00 kcal
+      kcalPerSec = r.power / 1000;
+    } else {
+      // Net running cost (~0.90 kcal/kg/km * Minetti grade ratio), gently modulated by relative HRR
+      const mechKcalSec = 0.90 * weightKg * (r.speed / 1000) * minettiCostRatio(r.grade);
+      const hrRel = Math.max(0.2, Math.min(1.0, (r.hr - restHr) / hrrSpan));
+      kcalPerSec = mechKcalSec * (0.93 + 0.14 * hrRel);
+    }
+    totalKcal += kcalPerSec;
+    r.kcalAccum = totalKcal;
   }
 
   // Build exact splits (km or mi)
