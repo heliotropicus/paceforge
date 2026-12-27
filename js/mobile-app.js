@@ -867,10 +867,13 @@ function syncSportUI() {
   $('sport-pill-ride').classList.toggle('active', cycling);
   $('brand-icon-run').classList.toggle('hidden', cycling);
   $('brand-icon-ride').classList.toggle('hidden', !cycling);
-  const pinnedLbl = state.loopStartPt ? ' from Pin' : ' Here';
   $('gen-here-label').textContent = sport === 'track_run'
     ? 'Find Track Near Map'
-    : (state.genKind === 'point_to_point' ? 'Route A → B' : (cycling ? `Generate Ride${pinnedLbl}` : `Generate Run${pinnedLbl}`));
+    : (state.genKind === 'point_to_point'
+      ? 'Route A → B'
+      : (state.loopStartPt
+        ? (cycling ? 'Ride from Pin' : 'Run from Pin')
+        : (cycling ? 'Generate Ride Here' : 'Generate Run Here')));
   const isP2pOpen = state.genKind === 'point_to_point' && sport !== 'track_run';
   if ($('p2p-panel')) {
     $('p2p-panel').classList.toggle('hidden', !isP2pOpen);
