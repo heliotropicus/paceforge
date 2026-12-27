@@ -1,0 +1,25 @@
+{
+  "name": "PaceForge",
+  "short_name": "PaceForge",
+  "description": "Realistic GPS route and telemetry simulator exporting Strava-ready .FIT, .TCX, and .GPX files.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#fbfbfa",
+  "theme_color": "#a8380b",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

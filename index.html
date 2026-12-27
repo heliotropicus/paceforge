@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#a8380b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="PaceForge" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>PaceForge</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23FC4C02'/%3E%3Cpolyline points='28 16 23 16 19.5 26 12.5 6 9 16 4 16' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="vendor/leaflet.css" />
+  <link rel="stylesheet" href="css/mobile.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Material 3 Small Top App Bar -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div id="brand-mark" class="brand-mark" aria-hidden="true">
+          <svg id="brand-icon-run" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+          </svg>
+          <svg id="brand-icon-ride" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="5.5" cy="17.5" r="3.5"></circle>
+            <circle cx="18.5" cy="17.5" r="3.5"></circle>
+            <path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5V14l-3-3 4-3 2 3h2"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <input id="activity-name" class="title-input" type="text" value="Morning Run" aria-label="Activity title" />
+          <div class="subtitle-row">
+            <span class="device-dot"></span>
+            <span id="header-device-label">Suunto Race 2</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <!-- M3 Connected Segmented Button: Run | Ride -->
+        <div class="m3-seg-group" role="group" aria-label="Activity mode">
+          <button id="sport-pill-run" class="m3-seg active" type="button">Run</button>
+          <button id="sport-pill-ride" class="m3-seg" type="button">Ride</button>
+        </div>
+        <button id="unit-toggle" class="m3-tonal-icon mono" type="button" aria-label="Toggle units">mi</button>
+        <button id="theme-toggle" class="m3-tonal-icon" type="button" aria-label="Toggle theme">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 3 Material 3 Views -->
+    <main class="views">
+      <!-- TAB 1: MAP (Minimal Map + Docked M3 Workout Sheet) -->
+      <section id="view-map" class="view view-map active">
+        <div class="map-canvas-area">
+          <div id="map"></div>
+
+          <!-- Top Floating Search & Map Layer Chips -->
+          <div class="map-top-overlay">
+            <div class="m3-search-bar">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              <input id="location-search" type="text" placeholder="Search places..." autocomplete="off" />
+              <button id="location-search-btn" class="search-go" type="button">Go</button>
+            </div>
+            <div id="search-results" class="search-results hidden"></div>
+
+            <div class="map-chip-row">
+              <div class="m3-floating-seg">
+                <button id="mode-snap" class="seg active" type="button">Snap</button>
+                <button id="mode-free" class="seg" type="button">Draw</button>
+              </div>
+              <div class="m3-floating-seg">
+                <button class="seg layer-btn" data-layer="streets" type="button">Map</button>
+                <button class="seg layer-btn" data-layer="sat" type="button">Sat</button>
+                <button class="seg layer-btn active" data-layer="topo" type="button">OSM</button>
+                <button class="seg layer-btn" data-layer="dark" type="button">Dark</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Floating M3 Small FAB Stack -->
+          <div class="map-fab-stack">
+            <button id="btn-locate" class="m3-fab primary-tonal" type="button" title="My Location" aria-label="Center on my location">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line></svg>
+            </button>
+            <button id="btn-undo" class="m3-fab" type="button" title="Undo" aria-label="Undo last point">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"></path><path d="M4 9h10a6 6 0 0 1 0 12h-3"></path></svg>
+            </button>
+            <button id="btn-fit" class="m3-fab" type="button" title="Fit Route" aria-label="Fit route">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+            </button>
+            <button id="btn-clear" class="m3-fab danger" type="button" title="Clear" aria-label="Clear route">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14H6L5 6"></path></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Material 3 Docked Bottom Sheet (All Essential Per-Activity Controls + One-Tap Tune Sheet) -->
+        <div class="control-sheet">
+          <div class="sheet-handle" aria-hidden="true"></div>
+
+          <!-- Active FIT Viewer Banner (shown when viewing an imported .FIT file) -->
+          <div id="fit-viewer-banner" class="fit-viewer-banner hidden" role="status">
+            <div class="fit-viewer-meta">
+              <span class="fit-viewer-name" id="fit-viewer-name">activity.fit</span>
+              <span class="fit-viewer-sub" id="fit-viewer-sub">Imported FIT</span>
+            </div>
+            <div class="fit-viewer-actions">
+              <button id="fit-viewer-inspect-btn" class="m3-tonal-mini-btn" type="button">Inspect</button>
+              <button id="fit-viewer-exit-btn" class="m3-tonal-mini-btn fit-exit-btn" type="button">Exit</button>
+            </div>
+          </div>
+
+          <!-- Row 1: Generate Route + Loop/Out/P2P -->
+          <div class="gen-row">
+            <button id="gen-here-btn" class="m3-btn m3-btn-tonal-blue" type="button">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line></svg>
+              <span id="gen-here-label">Generate Run Here</span>
+            </button>
+            <div class="m3-seg-group compact">
+              <button id="gen-kind-loop" class="m3-seg active" type="button">Loop</button>
+              <button id="gen-kind-out" class="m3-seg" type="button">Out</button>
+              <button id="gen-kind-p2p" class="m3-seg" type="button">P2P</button>
+            </div>
+          </div>
+
+          <!-- Optional Point-to-Point Start/End Inputs -->
+          <div id="p2p-panel" class="p2p-panel hidden">
+            <div class="p2p-field-wrap">
+              <div class="p2p-input-row">
+                <i class="p2p-dot start" aria-hidden="true"></i>
+                <input id="p2p-start-input" class="p2p-input" type="text" placeholder="Start place or address" autocomplete="off" aria-label="Start location" />
+                <button id="p2p-use-gps-btn" class="p2p-mini-btn" type="button" title="Use current location">Here</button>
+              </div>
+              <div id="p2p-start-results" class="p2p-results hidden"></div>
+            </div>
+            <div class="p2p-field-wrap">
+              <div class="p2p-input-row">
+                <i class="p2p-dot end" aria-hidden="true"></i>
+                <input id="p2p-end-input" class="p2p-input" type="text" placeholder="End place or address" autocomplete="off" aria-label="End location" />
+                <button id="p2p-swap-btn" class="p2p-mini-btn p2p-swap" type="button" title="Swap start and end" aria-label="Swap start and end">⇅</button>
+              </div>
+              <div id="p2p-end-results" class="p2p-results hidden"></div>
+            </div>
+          </div>
+
+          <!-- Row 2: One-Tap Centralized Activity Options Trigger -->
+          <button id="open-options-btn" class="m3-options-banner" type="button" aria-label="Open activity options">
+            <span class="options-icon-badge" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+            </span>
+            <div class="options-banner-left">
+              <div class="options-banner-top">
+                <span class="options-banner-title">Tune Workout</span>
+                <span id="map-end-time-pill" class="options-end-pill mono" aria-label="Activity end time">--:--</span>
+              </div>
+              <span id="workout-summary-chip" class="options-banner-summary">Steady · Real · 1 stop · 57°F</span>
+            </div>
+            <span class="options-chev" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </span>
+          </button>
+
+          <!-- Row 3: 3 Material 3 Expressive Live Sliders -->
+          <div class="quick-sliders">
+            <div class="qslider">
+              <div class="qslider-head">
+                <span class="qlabel"><i class="qdot" style="background:var(--primary-blue)"></i>Distance</span>
+                <div class="qval-edit-wrap">
+                  <button id="q-dist-val" class="qval-chip mono" type="button" title="Tap to enter exact distance">
+                    <span id="q-dist-val-text">5.0 mi</span>
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+                  </button>
+                  <div id="q-dist-edit-box" class="qval-edit-box hidden">
+                    <input id="q-dist-input" class="qval-input mono" type="number" inputmode="decimal" step="0.01" min="0.05" max="100" aria-label="Exact distance" />
+                    <span id="q-dist-unit" class="qval-unit mono">mi</span>
+                  </div>
+                </div>
+              </div>
+              <input id="q-dist-slider" class="m3-slider slider-dist" type="range" min="0.05" max="100" step="0.05" value="5" />
+            </div>
+
+            <div class="qslider">
+              <div class="qslider-head">
+                <span class="qlabel"><i class="qdot" style="background:var(--sky)"></i><span id="q-pace-label">Pace</span></span>
+                <div class="qval-edit-wrap">
+                  <button id="q-pace-val" class="qval-chip mono" type="button" title="Tap to enter exact pace or speed">
+                    <span id="q-pace-val-text">7:30 /mi</span>
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+                  </button>
+                  <div id="q-pace-edit-box" class="qval-edit-box hidden">
+                    <input id="q-pace-input" class="qval-input qval-input-pace mono" type="text" inputmode="text" placeholder="7:30" aria-label="Exact pace or speed" />
+                    <span id="q-pace-unit" class="qval-unit mono">/mi</span>
+                  </div>
+                </div>
+              </div>
+              <input id="q-pace-slider" class="m3-slider slider-pace" type="range" min="150" max="1260" step="5" value="450" />
+            </div>
+
+            <div class="qslider">
+              <div class="qslider-head">
+                <span class="qlabel"><i class="qdot" style="background:var(--crimson)"></i>Avg HR</span>
+                <span class="qval mono" id="q-hr-val">152 bpm</span>
+              </div>
+              <input id="q-hr-slider" class="m3-slider slider-hr" type="range" min="105" max="185" step="1" value="152" />
+            </div>
+          </div>
+
+          <!-- Row 4: Live Tonal Readout Pills -->
+          <div class="mini-kpi-grid">
+            <div class="mkpi"><span>Dist</span><strong id="mkpi-dist">5.00 mi</strong></div>
+            <div class="mkpi"><span>Time</span><strong id="mkpi-time">40:00</strong></div>
+            <div class="mkpi"><span>Power</span><strong id="mkpi-pwr">260 W</strong></div>
+            <div class="mkpi"><span>Elev</span><strong id="mkpi-elev">+80 ft</strong></div>
+          </div>
+
+          <!-- Row 5: M3 Primary Export + Outlined Verify -->
+          <div class="map-export-row">
+            <button id="quick-export-fit" class="m3-btn m3-btn-filled m3-btn-block" type="button">Export .FIT for Strava</button>
+            <button id="quick-inspect-fit" class="m3-btn m3-btn-outlined" type="button">Verify</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: STATS (Charts, HR Zones, Full Metrics, Editable Splits) -->
+      <section id="view-stats" class="view view-scroll">
+        <div class="hero-summary-card">
+          <div class="hero-summary-top">
+            <span id="stats-sport-badge" class="hero-badge">Run</span>
+            <div class="hero-top-actions">
+              <span id="stats-device-badge" class="hero-device-pill"><i></i>Suunto Race 2</span>
+              <button id="stats-open-fit-btn" class="hero-open-fit-btn" type="button" title="Open and inspect a .FIT file">Open .FIT</button>
+            </div>
+          </div>
+          <div class="hero-dist-row">
+            <strong id="kpi-dist" class="mono">0.00 mi</strong>
+            <span id="kpi-elev-sub" class="mono">+0 / -0 ft</span>
+          </div>
+          <div id="stats-time-window" class="hero-time-window mono">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span id="stats-time-window-text">Start → End</span>
+          </div>
+          <div class="hero-meta-grid">
+            <div><span>Moving Time</span><strong id="kpi-time" class="mono">0:00</strong><small id="kpi-elapsed-sub" class="mono">elap 0:00</small></div>
+            <div><span id="kpi-pace-lbl">Avg Pace / GAP</span><strong id="kpi-pace" class="mono">--:--</strong><small id="kpi-gap-sub" class="mono">GAP --:--</small></div>
+            <div><span>Calories</span><strong id="kpi-cal" class="mono">0 kcal</strong><small id="kpi-temp-sub" class="mono">57°F avg</small></div>
+          </div>
+        </div>
+
+        <div class="kpi-grid kpi-grid-compact">
+          <div class="kpi-card"><span class="kpi-lbl"><i style="background:#ef4444"></i>Avg / Max HR</span><strong id="kpi-hr">-- bpm</strong><small id="kpi-hr-sub">max --</small></div>
+          <div class="kpi-card"><span class="kpi-lbl"><i style="background:#f59e0b"></i>Avg / NP Power</span><strong id="kpi-pwr">-- W</strong><small id="kpi-pwr-sub">NP -- W</small></div>
+          <div class="kpi-card"><span class="kpi-lbl"><i style="background:#10b981"></i><em id="kpi-cad-lbl">Cadence / Steps</em></span><strong id="kpi-cad">-- spm</strong><small id="kpi-steps-sub">0 steps</small></div>
+          <div class="kpi-card"><span class="kpi-lbl"><i style="background:#1e5ec7"></i>TSS / IF · Work</span><strong id="kpi-tss">0 / 0.00</strong><small id="kpi-work-sub">0 kJ</small></div>
+        </div>
+
+        <div class="card stats-card-charts">
+          <div class="card-head">
+            <span class="card-title">Activity Charts</span>
+            <span class="mono muted" id="chart-rec-count">0 samples</span>
+          </div>
+          <div class="stream-toggles">
+            <button class="m3-filter-chip active" data-stream="ele" type="button"><i style="background:#64748B"></i>Elev</button>
+            <button class="m3-filter-chip active" data-stream="pace" type="button"><i style="background:#0EA5E9"></i>Pace</button>
+            <button class="m3-filter-chip active" data-stream="hr" type="button"><i style="background:#EF4444"></i>HR</button>
+            <button class="m3-filter-chip active" data-stream="power" type="button"><i style="background:#F59E0B"></i>Power</button>
+            <button class="m3-filter-chip" data-stream="cadence" type="button"><i style="background:#10B981"></i>Cad</button>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="telemetry-chart"></canvas>
+            <div id="chart-tooltip" class="chart-tooltip hidden"></div>
+          </div>
+        </div>
+
+        <div class="card stats-card-zones">
+          <div class="card-head">
+            <span class="card-title">Heart Rate Zones</span>
+            <span class="mono muted" id="dyn-summary">Stride -- · GCT --</span>
+          </div>
+          <div id="hr-zones-list" class="zone-list"></div>
+        </div>
+
+        <div class="card stats-card-splits">
+          <div class="card-head">
+            <span id="splits-card-title" class="card-title">Splits (Tap Pace to Edit)</span>
+            <button id="reset-splits-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Reset</button>
+          </div>
+          <div class="table-scroll">
+            <table class="splits-table">
+              <thead>
+                <tr>
+                  <th>Split</th>
+                  <th id="th-pace-label">Pace/mi</th>
+                  <th>GAP</th>
+                  <th>Elev</th>
+                  <th>HR</th>
+                  <th>Pwr</th>
+                  <th>Cad</th>
+                </tr>
+              </thead>
+              <tbody id="splits-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SETTINGS (Rarely Changed: Watch Identity, Athlete Profile, Defaults & Exports) -->
+      <section id="view-settings" class="view view-scroll">
+        <div class="section-overline">Watch &amp; Strava Badge</div>
+        <div class="card">
+          <div class="watch-hero">
+            <div class="watch-glyph" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="6" y="6" width="12" height="12" rx="6"></rect>
+                <path d="M9 6V3.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1V6"></path>
+                <path d="M9 18v2.5a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1V18"></path>
+                <polyline points="12 9.5 12 12 13.8 13.2"></polyline>
+              </svg>
+            </div>
+            <div class="watch-hero-text">
+              <strong id="watch-hero-name">Suunto Race 2</strong>
+              <span class="watch-verified"><i></i>FIT Device Identity Ready</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="device-preset">Device Preset</label>
+            <select id="device-preset" class="select"></select>
+          </div>
+          <button id="fit-clone-btn" class="dropzone-btn" type="button">
+            <strong>Clone Real Suunto Race 2 .FIT</strong>
+            <span>Tap to pick one workout exported from Suunto App</span>
+          </button>
+          <input id="fit-clone-input" type="file" accept=".fit,*/*" class="hidden" />
+          <div id="clone-status" class="note-box hidden"></div>
+
+          <details class="adv-details">
+            <summary>Edit Raw FIT Device Fields</summary>
+            <div class="adv-body">
+              <div class="form-grid-2">
+                <div class="field"><label for="dev-mfr">Manufacturer ID</label><input id="dev-mfr" class="input mono" type="number" value="23" /></div>
+                <div class="field"><label for="dev-prod">Product ID</label><input id="dev-prod" class="input mono" type="number" value="243" /></div>
+              </div>
+              <div class="field"><label for="dev-name">Product Name</label><input id="dev-name" class="input mono" type="text" maxlength="23" value="Suunto Race 2" /></div>
+              <div class="form-grid-2">
+                <div class="field"><label for="dev-serial">Serial Number</label><input id="dev-serial" class="input mono" type="number" value="412389021" /></div>
+                <div class="field"><label for="dev-sw">Firmware Ver.</label><input id="dev-sw" class="input mono" type="number" step="0.01" value="2.56" /></div>
+              </div>
+              <label class="toggle-row">
+                <span>Barometer ("with barometer")</span>
+                <input id="dev-baro" class="m3-switch" type="checkbox" checked />
+              </label>
+              <label class="toggle-row">
+                <span>Suunto developer fields</span>
+                <input id="dev-suunto-fields" class="m3-switch" type="checkbox" checked />
+              </label>
+              <div id="device-notes" class="note-box"></div>
+            </div>
+          </details>
+        </div>
+
+        <div class="section-overline">Athlete Profile</div>
+        <div class="card">
+          <div class="form-grid-3">
+            <div class="field"><label for="hr-rest">Rest HR</label><input id="hr-rest" class="input mono" type="number" min="35" max="95" value="52" /></div>
+            <div class="field"><label for="hr-lthr">LTHR</label><input id="hr-lthr" class="input mono" type="number" min="120" max="205" value="168" /></div>
+            <div class="field"><label for="hr-max">Max HR</label><input id="hr-max" class="input mono" type="number" min="140" max="220" value="188" /></div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field"><label for="athlete-weight" id="athlete-weight-label">Weight (lbs)</label><input id="athlete-weight" class="input mono" type="number" min="85" max="350" value="160" /></div>
+            <div class="field"><label for="athlete-ftp">FTP (W)</label><input id="athlete-ftp" class="input mono" type="number" min="100" max="550" value="310" /></div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field"><label for="base-cadence">Default Cadence</label><input id="base-cadence" class="input mono" type="number" min="50" max="205" value="174" /></div>
+            <div class="field"><label for="athlete-vo2">VO₂max</label><input id="athlete-vo2" class="input mono" type="number" min="28" max="88" value="54" /></div>
+          </div>
+        </div>
+
+        <div class="section-overline">Simulation Realism Defaults</div>
+        <div class="card">
+          <details class="adv-details">
+            <summary>GPS Drift, HR Lag &amp; Sensor Tuning</summary>
+            <div class="adv-body">
+              <div class="field">
+                <label>GPS Drift <span class="val" id="val-jitter">1.4 m</span></label>
+                <input id="gps-jitter" class="m3-slider" type="range" min="0" max="6" step="0.2" value="1.4" />
+              </div>
+              <div class="field">
+                <label>Race 2 Distance Filter <span class="val" id="val-dfilter">0.0%</span></label>
+                <input id="distance-filter" class="m3-slider" type="range" min="0" max="2.0" step="0.1" value="0" />
+              </div>
+              <div class="field">
+                <label>Pace Variability <span class="val" id="val-pvar">4.0%</span></label>
+                <input id="pace-var" class="m3-slider" type="range" min="0" max="15" step="0.5" value="4.0" />
+              </div>
+              <div class="field">
+                <label>Cardiac Drift <span class="val" id="val-drift">4.5%</span></label>
+                <input id="cardiac-drift" class="m3-slider" type="range" min="0" max="12" step="0.5" value="4.5" />
+              </div>
+              <div class="field">
+                <label>HR Lag <span class="val" id="val-hrlag">1.0×</span></label>
+                <input id="hr-lag" class="m3-slider" type="range" min="0.5" max="2.0" step="0.1" value="1.0" />
+              </div>
+              <label class="toggle-row">
+                <span>Manual HR slider steering</span>
+                <input id="use-target-hr" class="m3-switch" type="checkbox" checked />
+              </label>
+              <label class="toggle-row">
+                <span>Optical wrist HR wobble</span>
+                <input id="ohr-artifacts" class="m3-switch" type="checkbox" />
+              </label>
+              <label class="toggle-row">
+                <span>Running Dynamics (VO, GCT, Step)</span>
+                <input id="include-rdyn" class="m3-switch" type="checkbox" checked />
+              </label>
+            </div>
+          </details>
+        </div>
+
+        <div class="section-overline" data-android-only>Appearance</div>
+        <div class="card" data-android-only>
+          <label class="toggle-row">
+            <span>Material You (match device colors)</span>
+            <input id="material-you-toggle" class="m3-switch" type="checkbox" checked />
+          </label>
+        </div>
+
+        <div class="section-overline">FIT File Viewer</div>
+        <div class="card">
+          <p class="fit-viewer-card-note">Open any Suunto, Garmin, Wahoo, COROS, or PaceForge <code>.FIT</code> file to view its GPS map, charts, HR zones, splits, and binary metadata.</p>
+          <button id="open-fit-btn" class="m3-btn m3-btn-tonal m3-btn-block" type="button">Open .FIT File</button>
+        </div>
+
+        <div class="section-overline">Other Exports</div>
+        <div class="card">
+          <div class="form-grid-2">
+            <button id="export-tcx-btn" class="m3-btn m3-btn-tonal m3-btn-block" type="button">Export .TCX</button>
+            <button id="export-gpx-btn" class="m3-btn m3-btn-tonal m3-btn-block" type="button">Export .GPX</button>
+          </div>
+          <button id="inspect-fit-btn" class="m3-btn m3-btn-outlined m3-btn-block" type="button">Verify Binary .FIT</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Material 3 Navigation Bar with Tonal Pill Indicator -->
+    <nav class="bottom-nav" role="tablist">
+      <button class="nav-btn active" data-view="map" type="button">
+        <span class="nav-pill">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
+        </span>
+        <span>Map</span>
+      </button>
+      <button class="nav-btn" data-view="stats" type="button">
+        <span class="nav-pill">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+        </span>
+        <span>Stats</span>
+      </button>
+      <button class="nav-btn" data-view="settings" type="button">
+        <span class="nav-pill">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        </span>
+        <span>Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- CENTRALIZED Material 3 Modal Bottom Sheet: Every Per-Run / Per-Ride Option in One Place -->
+  <div id="options-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="options-sheet-title">
+    <div class="modal m3-sheet">
+      <div class="sheet-handle-wrap"><div class="sheet-handle"></div></div>
+      <div class="modal-head">
+        <div>
+          <h2 id="options-sheet-title">Workout Options</h2>
+          <p class="modal-sub">All settings for this run or ride in one place</p>
+        </div>
+        <button id="options-modal-close" class="m3-tonal-icon" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <!-- Activity Type & Sub-Sport -->
+        <div class="sheet-section">
+          <div class="sheet-section-title">Sport &amp; Surface</div>
+          <select id="sport-select" class="select hidden" aria-hidden="true">
+            <option value="run">Run</option>
+            <option value="trail_run">Trail Run</option>
+            <option value="track_run">Track Run</option>
+            <option value="treadmill">Treadmill (No GPS)</option>
+            <option value="ride">Road Bike</option>
+            <option value="gravel">Gravel Bike</option>
+            <option value="mtb">MTB</option>
+            <option value="hike">Hike</option>
+            <option value="walk">Walk</option>
+          </select>
+          <div class="m3-chip-grid" id="sport-chip-group">
+            <button class="m3-filter-chip active" data-sport-val="run" type="button">Run</button>
+            <button class="m3-filter-chip" data-sport-val="trail_run" type="button">Trail Run</button>
+            <button class="m3-filter-chip" data-sport-val="track_run" type="button">Track</button>
+            <button class="m3-filter-chip" data-sport-val="treadmill" type="button">Treadmill</button>
+            <button class="m3-filter-chip" data-sport-val="ride" type="button">Road Bike</button>
+            <button class="m3-filter-chip" data-sport-val="gravel" type="button">Gravel</button>
+            <button class="m3-filter-chip" data-sport-val="mtb" type="button">MTB</button>
+            <button class="m3-filter-chip" data-sport-val="hike" type="button">Hike</button>
+            <button class="m3-filter-chip" data-sport-val="walk" type="button">Walk</button>
+          </div>
+        </div>
+
+        <!-- Start Date & Time -->
+        <div class="sheet-section">
+          <div class="sheet-section-title">Schedule &amp; Feel</div>
+          <div class="field">
+            <label for="start-datetime">Start Date &amp; Time</label>
+            <input id="start-datetime" class="input mono" type="datetime-local" />
+          </div>
+          <div id="end-time-card" class="end-time-card">
+            <div class="end-time-row">
+              <span class="end-time-label">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                End Date &amp; Time
+              </span>
+              <strong id="end-time-val" class="end-time-val mono">--:--</strong>
+            </div>
+            <span id="end-time-sub" class="end-time-sub mono">Set a start time or generate a route</span>
+          </div>
+          <div class="form-grid-temp-feel">
+            <div class="field">
+              <label for="ambient-temp" id="ambient-temp-label">Temp (°F)</label>
+              <input id="ambient-temp" class="input mono" type="number" min="-10" max="115" value="57" />
+            </div>
+            <div class="field">
+              <label>Suunto Feeling <span class="val" id="val-feeling">4 / 5</span></label>
+              <input id="feeling-slider" class="m3-slider" type="range" min="1" max="5" step="1" value="4" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Effort Style -->
+        <div class="sheet-section">
+          <div class="sheet-section-title">Effort Style</div>
+          <select id="pace-strategy" class="select hidden" aria-hidden="true">
+            <option value="steady" selected>Steady</option>
+            <option value="easy">Easy / Z2</option>
+            <option value="progression">Progression</option>
+            <option value="tempo">Tempo</option>
+            <option value="race">Race + Kick</option>
+            <option value="intervals">Intervals</option>
+          </select>
+          <div class="m3-chip-grid" id="strategy-chip-group">
+            <button class="m3-filter-chip active" data-strategy-val="steady" type="button">Steady</button>
+            <button class="m3-filter-chip" data-strategy-val="easy" type="button">Easy / Z2</button>
+            <button class="m3-filter-chip" data-strategy-val="progression" type="button">Progression</button>
+            <button class="m3-filter-chip" data-strategy-val="tempo" type="button">Tempo</button>
+            <button class="m3-filter-chip" data-strategy-val="race" type="button">Race + Kick</button>
+            <button class="m3-filter-chip" data-strategy-val="intervals" type="button">Intervals</button>
+          </div>
+          <div id="intervals-box" class="intervals-studio hidden">
+            <div class="int-presets" id="int-preset-group">
+              <button class="int-preset-chip" data-preset="6x400m" type="button">6×400m</button>
+              <button class="int-preset-chip" data-preset="5x800m" type="button">5×800m</button>
+              <button class="int-preset-chip" data-preset="4x1k" type="button">4×1K</button>
+              <button class="int-preset-chip" data-preset="3x1mi" type="button">3×1mi</button>
+              <button class="int-preset-chip" data-preset="8x200m" type="button">8×200m</button>
+              <button class="int-preset-chip" data-preset="4x4m" type="button">4×4 min</button>
+              <button class="int-preset-chip" data-preset="10x1m" type="button">10×1 min</button>
+            </div>
+            <div class="int-mode-row">
+              <div class="seg-toggle" id="int-mode-toggle">
+                <button id="int-mode-dist" class="seg-btn active" type="button">Distance</button>
+                <button id="int-mode-time" class="seg-btn" type="button">Time</button>
+              </div>
+              <button id="int-fit-dist-btn" class="m3-tonal-mini-btn" type="button">Fit distance</button>
+            </div>
+            <div class="form-grid-2">
+              <div class="field"><label for="int-reps">Reps</label><input id="int-reps" class="input mono" type="number" min="1" max="30" value="6" /></div>
+              <div class="field"><label for="int-wu">Warm-up (min)</label><input id="int-wu" class="input mono" type="number" min="0" max="45" step="1" value="5" /></div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field"><label id="int-on-lbl" for="int-on">Work (m)</label><input id="int-on" class="input mono" type="number" min="10" max="10000" step="50" value="400" /></div>
+              <div class="field"><label id="int-off-lbl" for="int-off">Rest (m)</label><input id="int-off" class="input mono" type="number" min="5" max="5000" step="25" value="200" /></div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field"><label id="int-on-pace-lbl" for="int-on-pace">Work pace (/mi)</label><input id="int-on-pace" class="input mono" type="text" inputmode="text" value="6:00" placeholder="6:00" /></div>
+              <div class="field"><label id="int-off-pace-lbl" for="int-off-pace">Rest pace (/mi)</label><input id="int-off-pace" class="input mono" type="text" inputmode="text" value="9:30" placeholder="9:30" /></div>
+            </div>
+            <div id="int-summary-note" class="note-box">WU 5m + 6×400m @ 6:00 / 200m @ 9:30 + CD</div>
+          </div>
+        </div>
+
+        <!-- Terrain, Elevation & Stops -->
+        <div class="sheet-section">
+          <div class="sheet-section-title">Elevation &amp; Stops</div>
+          <select id="elev-mode" class="select hidden" aria-hidden="true">
+            <option value="real" selected>Real Terrain</option>
+            <option value="rolling">Rolling Hills</option>
+            <option value="hilly">Hilly</option>
+            <option value="mountain">Mountain</option>
+            <option value="flat">Flat</option>
+          </select>
+          <div class="m3-chip-grid" id="elev-chip-group">
+            <button class="m3-filter-chip active" data-elev-val="real" type="button">Real Terrain</button>
+            <button class="m3-filter-chip" data-elev-val="rolling" type="button">Rolling</button>
+            <button class="m3-filter-chip" data-elev-val="hilly" type="button">Hilly</button>
+            <button class="m3-filter-chip" data-elev-val="mountain" type="button">Mountain</button>
+            <button class="m3-filter-chip" data-elev-val="flat" type="button">Flat</button>
+          </div>
+          <label class="toggle-row">
+            <span>Auto stops (distance &amp; intersections)</span>
+            <input id="auto-stops-toggle" class="m3-switch" type="checkbox" checked />
+          </label>
+          <div class="form-grid-3">
+            <div class="field">
+              <label for="elev-gain-input" id="elev-gain-label">Target Gain (ft)</label>
+              <input id="elev-gain-input" class="input mono" type="number" min="0" max="35000" step="25" value="400" />
+            </div>
+            <div class="field"><label for="num-pauses">Stops</label><input id="num-pauses" class="input mono" type="number" min="0" max="40" value="1" /></div>
+            <div class="field"><label for="pause-dur">Avg (s)</label><input id="pause-dur" class="input mono" type="number" min="5" max="600" value="25" /></div>
+          </div>
+          <div id="stops-auto-note" class="note-box">Auto stops adapt to route length &amp; turns.</div>
+          <div class="form-grid-2">
+            <button id="fetch-elev-btn" class="m3-btn m3-btn-tonal m3-btn-block" type="button">Refresh Elevation</button>
+            <button id="reseed-btn" class="m3-btn m3-btn-outlined m3-btn-block" type="button">Shuffle Noise</button>
+          </div>
+          <div id="elev-status" class="note-box">Real terrain elevation ready.</div>
+        </div>
+
+        <!-- Power Meter Sensor & Target Watts -->
+        <div class="sheet-section">
+          <div class="sheet-section-title">Power Meter</div>
+          <label class="toggle-row">
+            <span>Include paired power meter sensor</span>
+            <input id="pm-enabled-toggle" class="m3-switch" type="checkbox" checked />
+          </label>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="pm-sensor-select">Sensor</label>
+              <select id="pm-sensor-select" class="select">
+                <option value="favero_assioma">Assioma Duo</option>
+                <option value="quarq_dzero">Quarq DZero</option>
+                <option value="stages_lr">Stages LR</option>
+                <option value="garmin_rally">Rally RS200</option>
+                <option value="stryd_pod">Stryd Footpod</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="target-power-input">Target Avg (W)</label>
+              <input id="target-power-input" class="input mono" type="number" inputmode="numeric" min="50" max="1200" step="5" placeholder="Auto" />
+            </div>
+          </div>
+          <div id="pm-summary-note" class="note-box">Dual-sided L/R balance &amp; dynamics ready.</div>
+        </div>
+
+        <!-- Route Shapes & GPX Import -->
+        <div class="sheet-section">
+          <div class="sheet-section-title">Route Shapes &amp; GPX</div>
+          <div class="shape-grid">
+            <button class="shape-btn" data-shape="loop" type="button">Loop</button>
+            <button class="shape-btn" data-shape="out_and_back" type="button">Out&amp;Back</button>
+            <button class="shape-btn" data-shape="track" type="button">Track</button>
+            <button class="shape-btn" data-shape="circle" type="button">Circle</button>
+            <button class="shape-btn" data-shape="heart" type="button">Heart</button>
+            <button class="shape-btn" data-shape="figure8" type="button">Fig-8</button>
+            <button class="shape-btn" data-shape="star" type="button">Star</button>
+            <button id="btn-reverse" class="shape-btn" type="button">Reverse</button>
+          </div>
+          <button id="gpx-pick-btn" class="m3-btn m3-btn-outlined m3-btn-block" type="button">Import .GPX Route File</button>
+          <input id="gpx-file-input" type="file" accept=".gpx,*/*" class="hidden" />
+        </div>
+
+        <button id="options-done-btn" class="m3-btn m3-btn-filled m3-btn-block" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FIT Inspector Modal -->
+  <div id="fit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal m3-sheet">
+      <div class="sheet-handle-wrap"><div class="sheet-handle"></div></div>
+      <div class="modal-head">
+        <h2>Binary .FIT Verification</h2>
+        <button id="fit-modal-close" class="m3-tonal-icon" type="button" aria-label="Close">✕</button>
+      </div>
+      <div id="fit-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <input id="fit-file-input" type="file" accept=".fit,.FIT,application/octet-stream,*/*" class="hidden" />
+  <div id="fit-drop-overlay" class="fit-drop-overlay hidden" aria-hidden="true">
+    <div class="fit-drop-box">
+      <strong>Drop .FIT file to view</strong>
+      <span>Inspect map, charts, zones, splits &amp; metadata</span>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="vendor/leaflet.js"></script>
+  <script type="module" src="js/mobile-app.js"></script>
+</body>
+</html>
