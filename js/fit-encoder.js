@@ -353,9 +353,9 @@ export function encodeFitActivity(sim, deviceCfg, options = {}) {
   enc.writeData(10, {
     age: Math.max(10, Math.min(110, Math.round(sim.athlete?.age ?? 28))),
     height: Math.max(100, Math.min(250, Math.round((sim.athlete?.heightM ?? 1.78) * 100))),
-    weight: Math.max(300, Math.min(2000, Math.round((sim.athlete?.weightKg ?? 72) * 10))),
-    resting_heart_rate: Math.max(30, Math.min(120, Math.round(sim.athlete?.restHr ?? 52))),
-    default_max_heart_rate: Math.max(120, Math.min(230, Math.round(sim.athlete?.maxHr ?? 188))),
+    weight: Math.max(300, Math.min(2000, Math.round((sim.athlete?.weightKg ?? 66.2) * 10))),
+    resting_heart_rate: Math.max(30, Math.min(120, Math.round(sim.athlete?.restHr ?? 47))),
+    default_max_heart_rate: Math.max(120, Math.min(230, Math.round(sim.athlete?.maxHr ?? 212))),
   });
 
   // 2c. sport (global 12)

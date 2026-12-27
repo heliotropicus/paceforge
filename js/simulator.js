@@ -170,12 +170,12 @@ export function simulateActivity(routePts, config) {
   const totalDistM = Math.max(40, sport === 'treadmill' ? (config.targetDistanceKm ?? 8) * 1000 : routeDistM);
 
   // Athlete parameters
-  const weightKg = Math.max(35, Math.min(180, Number(config.weightKg ?? 72)));
-  const maxHr = Math.max(140, Math.min(220, Number(config.maxHr ?? 188)));
-  const restHr = Math.max(35, Math.min(100, Number(config.restHr ?? 52)));
-  const lthr = Math.max(restHr + 40, Math.min(maxHr - 4, Number(config.lthr ?? Math.round(maxHr * 0.89))));
-  const ftp = Math.max(80, Math.min(600, Number(config.ftp ?? (isCycling ? 245 : 310))));
-  const vo2max = Math.max(25, Math.min(90, Number(config.vo2max ?? 54)));
+  const weightKg = Math.max(35, Math.min(180, Number(config.weightKg ?? 66.2)));
+  const maxHr = Math.max(140, Math.min(220, Number(config.maxHr ?? 212)));
+  const restHr = Math.max(35, Math.min(100, Number(config.restHr ?? 47)));
+  const lthr = Math.max(restHr + 40, Math.min(maxHr - 4, Number(config.lthr ?? 172)));
+  const ftp = Math.max(80, Math.min(600, Number(config.ftp ?? 210)));
+  const vo2max = Math.max(25, Math.min(90, Number(config.vo2max ?? 61)));
   const ambientTempC = Number(config.ambientTempC ?? 14);
   const hrLagScale = Number(config.hrLagScale ?? 1.0);
   const cardiacDriftPct = Number(config.cardiacDriftPct ?? 4.5);
@@ -626,7 +626,7 @@ export function simulateActivity(routePts, config) {
   }
 
   // Second pass: Coupled Power, Cadence, Running Dynamics, Heart Rate (with lag & drift!), Calories, Temperature
-  const baseCadenceRun = Number(config.baseCadence ?? (isCycling ? 86 : 174));
+  const baseCadenceRun = Number(config.baseCadence ?? (isCycling ? 86 : 195));
   let hrState = Math.min(108, Math.max(restHr + 18, restHr + 28 + gaussianRand(rng) * 3));
   let totalKcal = 0;
   let totalWorkJ = 0;

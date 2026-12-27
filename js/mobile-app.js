@@ -38,7 +38,7 @@ import { TelemetryChart } from './charts.js';
 
 const $ = (id) => document.getElementById(id);
 const Android = window.PaceForgeAndroid || null;
-const PROFILE_KEY = 'paceforge_athlete_profile_v1';
+const PROFILE_KEY = 'paceforge_athlete_profile_v2';
 
 const TILE_LAYERS = {
   streets: {
@@ -67,15 +67,15 @@ const TILE_LAYERS = {
 };
 
 const DEFAULT_ATHLETE_PROFILE = {
-  hrRest: 52,
-  hrLthr: 168,
-  hrMax: 188,
-  weightLbs: 160,
-  runFtp: 310,
-  rideFtp: 245,
-  runCadence: 174,
+  hrRest: 47,
+  hrLthr: 172,
+  hrMax: 212,
+  weightLbs: 146,
+  runFtp: 210,
+  rideFtp: 210,
+  runCadence: 195,
   rideCadence: 86,
-  vo2max: 54,
+  vo2max: 61,
   gpsJitter: 1.4,
   distanceFilter: 0,
   paceVar: 4.0,
