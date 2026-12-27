@@ -1082,9 +1082,7 @@ function updateUserLocation(lat, lng, acc = 25, isInitial = false) {
 
   if (isInitial && !state.centeredOnUser) {
     state.centeredOnUser = true;
-    if (!state.userHasEditedRoute) {
-      generateRouteHere({ silent: true });
-    } else if (map) {
+    if (map) {
       map.setView([lat, lng], 14);
     }
   } else if (!isInitial && map) {
