@@ -128,6 +128,7 @@ const state = {
   intervalMode: 'distance',
   p2pStart: null,
   p2pEnd: null,
+  startAnchor: null,
   deviceCfg: loadDeviceConfig(),
   athleteProfile: loadAthleteProfile(),
   sim: null,
@@ -961,6 +962,14 @@ function initMap() {
   });
   setMapLayer('topo');
 
+  // If the user manually pans the map, release any auto-saved map-center anchor
+  // (explicitly tapped start points remain locked until Clear or Undo-to-empty).
+  map.on('dragstart', () => {
+    if (state.startAnchor && !state.startAnchor.explicit) {
+      state.startAnchor = null;
+    }
+  });
+
   map.on('click', async (e) => {
     const pt = { lat: e.latlng.lat, lng: e.latlng.lng };
     const sport = $('sport-select').value;
@@ -979,6 +988,7 @@ function initMap() {
             const distVal = getTargetDistValue();
             const targetDistM = state.units === 'mi' ? distVal * 1609.344 : distVal * 1000;
             state.routePts = buildTrackLaps(track.ring, targetDistM, pt.lat, pt.lng);
+            state.startAnchor = { lat: pt.lat, lng: pt.lng, explicit: true };
             state.splitOverrides = {};
             renderRouteOnMap(true);
             scheduleAutoElevation();
@@ -990,6 +1000,7 @@ function initMap() {
           const snappedStart = snapSegmentAlongTrack(pt, pt, track.ring);
           const startPt = snappedStart?.[0] || pt;
           state.routePts = [{ lat: startPt.lat, lng: startPt.lng, ele: 25 }];
+          state.startAnchor = { lat: startPt.lat, lng: startPt.lng, explicit: true };
           renderRouteOnMap();
           scheduleAutoElevation();
           scheduleSimulation();
@@ -998,6 +1009,7 @@ function initMap() {
         }
       }
       state.routePts = [{ ...pt, ele: 25 }];
+      state.startAnchor = { lat: pt.lat, lng: pt.lng, explicit: true };
       renderRouteOnMap();
       scheduleAutoElevation();
       scheduleSimulation();
@@ -1134,16 +1146,22 @@ async function generateRouteHere({ silent = false } = {}) {
   btn.disabled = true;
   lbl.textContent = 'Generating...';
 
-  // Use single tapped start point if placed, otherwise wherever the map is currently centered
-  const mapCenter = map ? map.getCenter() : { lat: 40.7812, lng: -73.9665 };
-  const center = state.routePts.length === 1
-    ? { lat: state.routePts[0].lat, lng: state.routePts[0].lng }
-    : { lat: mapCenter.lat, lng: mapCenter.lng };
-
+  const sport = $('sport-select').value;
   const distVal = getTargetDistValue();
   const targetDistM = state.units === 'mi' ? distVal * 1609.344 : distVal * 1000;
-  const sport = $('sport-select').value;
   const profile = isCyclingSport(sport) ? 'bike' : 'foot';
+
+  // Keep the tapped (or initial) start point locked across repeated Generate clicks
+  // so rerolling a route never moves the start pointer after fitBounds pans the map.
+  const mapCenter = map ? map.getCenter() : { lat: 40.7812, lng: -73.9665 };
+  const center = state.startAnchor
+    ? { lat: state.startAnchor.lat, lng: state.startAnchor.lng }
+    : (state.routePts.length === 1
+      ? { lat: state.routePts[0].lat, lng: state.routePts[0].lng }
+      : { lat: mapCenter.lat, lng: mapCenter.lng });
+  if (!state.startAnchor && sport !== 'track_run' && state.genKind !== 'point_to_point') {
+    state.startAnchor = { lat: center.lat, lng: center.lng, explicit: state.routePts.length === 1 };
+  }
 
   try {
     if (sport === 'track_run') {
@@ -1226,6 +1244,7 @@ async function generateRouteHere({ silent = false } = {}) {
       }
       pushUndoSnapshot();
       state.activeTrack = null;
+      state.startAnchor = null;
       state.routePts = res.points.map((p) => ({ ...p, ele: 25 }));
       state.routeIntersections = res.intersections || [];
       state.splitOverrides = {};
@@ -1378,6 +1397,7 @@ function renderRouteOnMap(fitBounds = false) {
       const pos = startMarker.getLatLng();
       if (state.routePts.length === 1) {
         state.routePts[0] = { ...state.routePts[0], lat: pos.lat, lng: pos.lng };
+        state.startAnchor = { lat: pos.lat, lng: pos.lng, explicit: true };
         scheduleAutoElevation();
       }
     });
@@ -1831,6 +1851,7 @@ function loadFitFileBytes(bytes, filename = 'activity.fit') {
     state.sim = parsed;
     state.simMatchesRoute = true;
     state.routePts = parsed.routePts;
+    state.startAnchor = null;
     state.splitOverrides = {};
     document.body.classList.add('viewing-fit');
     document.body.classList.toggle('mode-ride', parsed.isCycling);
@@ -2286,10 +2307,14 @@ function bindEvents() {
     b.addEventListener('click', () => setMapLayer(b.dataset.layer));
   });
 
-  $('btn-locate').addEventListener('click', () => requestUserLocation(false));
+  $('btn-locate').addEventListener('click', () => {
+    if (state.startAnchor && !state.startAnchor.explicit) state.startAnchor = null;
+    requestUserLocation(false);
+  });
   $('btn-undo').addEventListener('click', () => {
     if (!state.waypointHistory.length) return;
     state.routePts = state.waypointHistory.pop();
+    if (state.routePts.length === 0) state.startAnchor = null;
     state.routeIntersections = [];
     syncDistSliderFromRoute();
     renderRouteOnMap(false);
@@ -2309,6 +2334,7 @@ function bindEvents() {
       populateDeviceUI();
     }
     state.routePts = [];
+    state.startAnchor = null;
     state.routeIntersections = [];
     state.activeTrack = null;
     state.splitOverrides = {};
@@ -2381,7 +2407,12 @@ function bindEvents() {
       const rawVal = getTargetDistValue();
       const distM = state.units === 'mi' ? rawVal * 1609.344 : rawVal * 1000;
       const mapCenter = map ? map.getCenter() : { lat: 40.7812, lng: -73.9665 };
-      const center = state.routePts.length === 1 ? state.routePts[0] : mapCenter;
+      const center = state.startAnchor
+        ? { lat: state.startAnchor.lat, lng: state.startAnchor.lng }
+        : (state.routePts.length === 1 ? state.routePts[0] : mapCenter);
+      if (!state.startAnchor && shape !== 'track') {
+        state.startAnchor = { lat: center.lat, lng: center.lng, explicit: state.routePts.length === 1 };
+      }
       closeWorkoutOptions();
       switchView('map');
 
@@ -2390,7 +2421,7 @@ function bindEvents() {
           ? `${(m / 1609.344).toFixed(m >= 10000 ? 0 : 1)} mi`
           : `${(m / 1000).toFixed(m >= 10000 ? 0 : 1)} km`);
         toast('Searching for running tracks near map...');
-        const track = await findNearestRunningTrackExpanding(mapCenter.lat, mapCenter.lng, (r) => {
+        const track = await findNearestRunningTrackExpanding(center.lat, center.lng, (r) => {
           toast(`Searching ${fmtRadius(r)} around map...`);
         });
         if (!track) {
@@ -2427,6 +2458,7 @@ function bindEvents() {
     if (state.routePts.length < 2) return;
     pushUndoSnapshot();
     state.routePts.reverse();
+    state.startAnchor = null;
     state.routeIntersections = state.routeIntersections.map((c) => ({ ...c, frac: 1 - c.frac }));
     closeWorkoutOptions();
     switchView('map');
@@ -2445,6 +2477,7 @@ function bindEvents() {
       const pts = parseGpxFile(await f.text());
       pushUndoSnapshot();
       state.routePts = pts;
+      state.startAnchor = null;
       state.routeIntersections = [];
       state.splitOverrides = {};
       $('activity-name').value = f.name.replace(/\.gpx$/i, '');
