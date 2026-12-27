@@ -488,6 +488,8 @@ export function simulateActivity(routePts, config) {
   let ouCad = 0;
   let ouGpsN = 0;
   let ouGpsE = 0;
+  let gpsSmoothN = 0;
+  let gpsSmoothE = 0;
   const maxSeconds = 60 * 60 * 48; // 48-hour safety cap for ultras & long rides
 
   // First pass: position, speed, grade, elevation, pauses
@@ -555,16 +557,29 @@ export function simulateActivity(routePts, config) {
     const routeD = routeDistM > 0 ? Math.min(routeDistM, (distM / totalDistM) * routeDistM) : 0;
     const pt = interpolateAtDistance(effectivePts, cumDists, routeD);
 
-    // Realistic dual-band GPS drift (smooth random walk bounded to jitter)
+    // Realistic dual-band GNSS (L1+L5) drift: slow correlated multipath wander + Kalman-like low-pass smoothing
+    // so the trace glides naturally along the road instead of zigzagging side-to-side, while never looking ruler-straight.
     if (hasGps && gpsJitterM > 0) {
-      ouGpsN = ouGpsN * 0.88 + gaussianRand(rng) * gpsJitterM * 0.28;
-      ouGpsE = ouGpsE * 0.88 + gaussianRand(rng) * gpsJitterM * 0.28;
+      const stepNoise = gpsJitterM * 0.14;
+      ouGpsN = ouGpsN * 0.972 + gaussianRand(rng) * stepNoise;
+      ouGpsE = ouGpsE * 0.972 + gaussianRand(rng) * stepNoise;
+      const maxDrift = gpsJitterM * 1.15;
+      const rDrift = Math.hypot(ouGpsN, ouGpsE);
+      if (rDrift > maxDrift) {
+        const k = maxDrift / rDrift;
+        ouGpsN *= k;
+        ouGpsE *= k;
+      }
+      gpsSmoothN += (ouGpsN - gpsSmoothN) * 0.12;
+      gpsSmoothE += (ouGpsE - gpsSmoothE) * 0.12;
     } else {
       ouGpsN = 0;
       ouGpsE = 0;
+      gpsSmoothN = 0;
+      gpsSmoothE = 0;
     }
-    const drifted = offsetLatLng(pt.lat, pt.lng, ouGpsN, ouGpsE);
-    const gpsAcc = Math.max(1.5, Math.min(9, 2.2 + Math.abs(ouGpsN) * 0.6 + rng() * 1.4));
+    const drifted = offsetLatLng(pt.lat, pt.lng, gpsSmoothN, gpsSmoothE);
+    const gpsAcc = Math.max(1.5, Math.min(9, 2.2 + Math.hypot(gpsSmoothN, gpsSmoothE) * 0.45 + rng() * 1.2));
 
     rawEle.push(altHere);
     records.push({

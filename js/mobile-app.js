@@ -128,7 +128,6 @@ const state = {
   intervalMode: 'distance',
   p2pStart: null,
   p2pEnd: null,
-  loopStartPt: null,
   deviceCfg: loadDeviceConfig(),
   athleteProfile: loadAthleteProfile(),
   sim: null,
@@ -145,7 +144,6 @@ let routeLine = null;
 let routeCasing = null;
 let mileMarkersGroup = null;
 let startMarker = null;
-let customStartMarker = null;
 let endMarker = null;
 let hoverMarker = null;
 let userLocMarker = null;
@@ -798,64 +796,6 @@ function setDrawMode(mode) {
   state.drawMode = mode;
   $('mode-snap')?.classList.toggle('active', mode === 'snap');
   $('mode-free')?.classList.toggle('active', mode === 'free');
-  $('mode-pin')?.classList.toggle('active', mode === 'pin');
-  document.body.classList.toggle('pin-mode', mode === 'pin');
-  if (mode === 'pin') {
-    toast('Tap map to place loop start point');
-  }
-}
-
-function updateLoopStartChip() {
-  const chip = $('loop-start-chip');
-  const txt = $('loop-start-text');
-  if (!chip || !txt) return;
-  if (!state.loopStartPt) {
-    chip.classList.add('hidden');
-    return;
-  }
-  chip.classList.remove('hidden');
-  txt.textContent = `Start pinned · ${state.loopStartPt.lat.toFixed(4)}, ${state.loopStartPt.lng.toFixed(4)}`;
-}
-
-function setLoopStartPoint(lat, lng, { silent = false } = {}) {
-  state.loopStartPt = { lat, lng };
-  if (map) {
-    if (!customStartMarker) {
-      customStartMarker = L.marker([lat, lng], {
-        draggable: true,
-        zIndexOffset: 650,
-        icon: L.divIcon({
-          className: '',
-          html: '<div class="custom-start-pin" title="Drag to move start point">S</div>',
-          iconSize: [28, 28],
-          iconAnchor: [14, 14],
-        }),
-      }).addTo(map);
-      customStartMarker.on('dragend', () => {
-        const pos = customStartMarker.getLatLng();
-        state.loopStartPt = { lat: pos.lat, lng: pos.lng };
-        updateLoopStartChip();
-      });
-    } else {
-      customStartMarker.setLatLng([lat, lng]);
-    }
-  }
-  updateLoopStartChip();
-  setDrawMode('snap');
-  syncSportUI();
-  if (!silent) toast('Start point set — drag S pin to adjust');
-}
-
-function clearLoopStartPoint({ silent = false } = {}) {
-  if (!state.loopStartPt && !customStartMarker) return;
-  state.loopStartPt = null;
-  if (customStartMarker && map) {
-    map.removeLayer(customStartMarker);
-  }
-  customStartMarker = null;
-  updateLoopStartChip();
-  syncSportUI();
-  if (!silent) toast('Using map center for route start');
 }
 
 function syncSportUI() {
@@ -871,9 +811,7 @@ function syncSportUI() {
     ? 'Find Track Near Map'
     : (state.genKind === 'point_to_point'
       ? 'Route A → B'
-      : (state.loopStartPt
-        ? (cycling ? 'Ride from Pin' : 'Run from Pin')
-        : (cycling ? 'Generate Ride Here' : 'Generate Run Here')));
+      : (cycling ? 'Generate Ride Here' : 'Generate Run Here'));
   const isP2pOpen = state.genKind === 'point_to_point' && sport !== 'track_run';
   if ($('p2p-panel')) {
     $('p2p-panel').classList.toggle('hidden', !isP2pOpen);
@@ -1025,10 +963,6 @@ function initMap() {
 
   map.on('click', async (e) => {
     const pt = { lat: e.latlng.lat, lng: e.latlng.lng };
-    if (state.drawMode === 'pin') {
-      setLoopStartPoint(pt.lat, pt.lng);
-      return;
-    }
     const sport = $('sport-select').value;
     if (sport === 'treadmill') return;
     const cycling = isCyclingSport(sport);
@@ -1067,6 +1001,7 @@ function initMap() {
       renderRouteOnMap();
       scheduleAutoElevation();
       scheduleSimulation();
+      toast('Start point set — tap Generate or keep tapping to draw');
       return;
     }
 
@@ -1199,10 +1134,10 @@ async function generateRouteHere({ silent = false } = {}) {
   btn.disabled = true;
   lbl.textContent = 'Generating...';
 
-  // Use pinned loop start point if set, otherwise wherever the map is currently centered
+  // Use single tapped start point if placed, otherwise wherever the map is currently centered
   const mapCenter = map ? map.getCenter() : { lat: 40.7812, lng: -73.9665 };
-  const center = state.loopStartPt
-    ? { lat: state.loopStartPt.lat, lng: state.loopStartPt.lng }
+  const center = state.routePts.length === 1
+    ? { lat: state.routePts[0].lat, lng: state.routePts[0].lng }
     : { lat: mapCenter.lat, lng: mapCenter.lng };
 
   const distVal = getTargetDistValue();
@@ -1216,7 +1151,7 @@ async function generateRouteHere({ silent = false } = {}) {
       const fmtRadius = (m) => (state.units === 'mi'
         ? `${(m / 1609.344).toFixed(m >= 10000 ? 0 : 1)} mi`
         : `${(m / 1000).toFixed(m >= 10000 ? 0 : 1)} km`);
-      const track = await findNearestRunningTrackExpanding(mapCenter.lat, mapCenter.lng, (r) => {
+      const track = await findNearestRunningTrackExpanding(center.lat, center.lng, (r) => {
         lbl.textContent = `Searching ${fmtRadius(r)}...`;
       });
       if (!track) {
@@ -1426,11 +1361,27 @@ function renderRouteOnMap(fitBounds = false) {
     });
   }
 
+  const isSingleStart = latlngs.length === 1;
   startMarker = L.marker(latlngs[0], {
-    icon: L.divIcon({ className: 'start-marker', iconSize: [15, 15], iconAnchor: [7, 7] }),
-    interactive: false,
+    icon: L.divIcon({
+      className: 'start-marker',
+      iconSize: [15, 15],
+      iconAnchor: [7, 7],
+      html: isSingleStart ? '<span title="Drag to move start point" style="display:block;width:100%;height:100%;cursor:grab"></span>' : '',
+    }),
+    interactive: isSingleStart,
+    draggable: isSingleStart,
     zIndexOffset: 500,
   }).addTo(map);
+  if (isSingleStart) {
+    startMarker.on('dragend', () => {
+      const pos = startMarker.getLatLng();
+      if (state.routePts.length === 1) {
+        state.routePts[0] = { ...state.routePts[0], lat: pos.lat, lng: pos.lng };
+        scheduleAutoElevation();
+      }
+    });
+  }
   if (latlngs.length >= 2) {
     endMarker = L.marker(latlngs[latlngs.length - 1], {
       icon: L.divIcon({ className: 'end-marker', iconSize: [15, 15], iconAnchor: [7, 7] }),
@@ -2331,8 +2282,6 @@ function bindEvents() {
   // Map modes & layers
   $('mode-snap').addEventListener('click', () => setDrawMode('snap'));
   $('mode-free').addEventListener('click', () => setDrawMode('free'));
-  $('mode-pin')?.addEventListener('click', () => setDrawMode(state.drawMode === 'pin' ? 'snap' : 'pin'));
-  $('loop-start-clear-btn')?.addEventListener('click', () => clearLoopStartPoint());
   document.querySelectorAll('.layer-btn').forEach((b) => {
     b.addEventListener('click', () => setMapLayer(b.dataset.layer));
   });
@@ -2352,7 +2301,6 @@ function bindEvents() {
     pushUndoSnapshot();
     clearTimeout(autoElevTimer);
     elevFetchSeq++;
-    clearLoopStartPoint({ silent: true });
     if (state.importedFit) {
       state.importedFit = null;
       document.body.classList.remove('viewing-fit');
@@ -2433,7 +2381,7 @@ function bindEvents() {
       const rawVal = getTargetDistValue();
       const distM = state.units === 'mi' ? rawVal * 1609.344 : rawVal * 1000;
       const mapCenter = map ? map.getCenter() : { lat: 40.7812, lng: -73.9665 };
-      const center = state.loopStartPt || mapCenter;
+      const center = state.routePts.length === 1 ? state.routePts[0] : mapCenter;
       closeWorkoutOptions();
       switchView('map');
 
