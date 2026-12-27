@@ -73,6 +73,7 @@
               <div class="m3-floating-seg">
                 <button id="mode-snap" class="seg active" type="button">Snap</button>
                 <button id="mode-free" class="seg" type="button">Draw</button>
+                <button id="mode-pin" class="seg" type="button" title="Tap map to set loop start point">Pin</button>
               </div>
               <div class="m3-floating-seg">
                 <button class="seg layer-btn" data-layer="streets" type="button">Map</button>
@@ -127,6 +128,13 @@
               <button id="gen-kind-out" class="m3-seg" type="button">Out</button>
               <button id="gen-kind-p2p" class="m3-seg" type="button">P2P</button>
             </div>
+          </div>
+
+          <!-- Optional Pinned Loop / Out-and-Back Start Point Chip -->
+          <div id="loop-start-chip" class="loop-start-chip hidden" role="status">
+            <span class="loop-start-dot" aria-hidden="true"></span>
+            <span id="loop-start-text" class="loop-start-text mono">Start pinned</span>
+            <button id="loop-start-clear-btn" class="loop-start-clear" type="button" aria-label="Clear pinned start point">✕</button>
           </div>
 
           <!-- Optional Point-to-Point Start/End Inputs -->

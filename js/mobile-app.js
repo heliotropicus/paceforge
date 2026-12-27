@@ -128,6 +128,7 @@ const state = {
   intervalMode: 'distance',
   p2pStart: null,
   p2pEnd: null,
+  loopStartPt: null,
   deviceCfg: loadDeviceConfig(),
   athleteProfile: loadAthleteProfile(),
   sim: null,
@@ -144,6 +145,7 @@ let routeLine = null;
 let routeCasing = null;
 let mileMarkersGroup = null;
 let startMarker = null;
+let customStartMarker = null;
 let endMarker = null;
 let hoverMarker = null;
 let userLocMarker = null;
@@ -792,6 +794,70 @@ function configureDistSliderForSportAndUnits({ resetValue = false } = {}) {
   updateSliderLabels();
 }
 
+function setDrawMode(mode) {
+  state.drawMode = mode;
+  $('mode-snap')?.classList.toggle('active', mode === 'snap');
+  $('mode-free')?.classList.toggle('active', mode === 'free');
+  $('mode-pin')?.classList.toggle('active', mode === 'pin');
+  document.body.classList.toggle('pin-mode', mode === 'pin');
+  if (mode === 'pin') {
+    toast('Tap map to place loop start point');
+  }
+}
+
+function updateLoopStartChip() {
+  const chip = $('loop-start-chip');
+  const txt = $('loop-start-text');
+  if (!chip || !txt) return;
+  if (!state.loopStartPt) {
+    chip.classList.add('hidden');
+    return;
+  }
+  chip.classList.remove('hidden');
+  txt.textContent = `Start pinned · ${state.loopStartPt.lat.toFixed(4)}, ${state.loopStartPt.lng.toFixed(4)}`;
+}
+
+function setLoopStartPoint(lat, lng, { silent = false } = {}) {
+  state.loopStartPt = { lat, lng };
+  if (map) {
+    if (!customStartMarker) {
+      customStartMarker = L.marker([lat, lng], {
+        draggable: true,
+        zIndexOffset: 650,
+        icon: L.divIcon({
+          className: '',
+          html: '<div class="custom-start-pin" title="Drag to move start point">S</div>',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+        }),
+      }).addTo(map);
+      customStartMarker.on('dragend', () => {
+        const pos = customStartMarker.getLatLng();
+        state.loopStartPt = { lat: pos.lat, lng: pos.lng };
+        updateLoopStartChip();
+      });
+    } else {
+      customStartMarker.setLatLng([lat, lng]);
+    }
+  }
+  updateLoopStartChip();
+  setDrawMode('snap');
+  syncSportUI();
+  if (!silent) toast('Start point set — drag S pin to adjust');
+}
+
+function clearLoopStartPoint({ silent = false } = {}) {
+  if (!state.loopStartPt && !customStartMarker) return;
+  state.loopStartPt = null;
+  if (customStartMarker && map) {
+    map.removeLayer(customStartMarker);
+  }
+  customStartMarker = null;
+  updateLoopStartChip();
+  syncSportUI();
+  if (!silent) toast('Using map center for route start');
+}
+
 function syncSportUI() {
   const sport = $('sport-select').value;
   const cycling = isCyclingSport(sport);
@@ -801,9 +867,10 @@ function syncSportUI() {
   $('sport-pill-ride').classList.toggle('active', cycling);
   $('brand-icon-run').classList.toggle('hidden', cycling);
   $('brand-icon-ride').classList.toggle('hidden', !cycling);
+  const pinnedLbl = state.loopStartPt ? ' from Pin' : ' Here';
   $('gen-here-label').textContent = sport === 'track_run'
     ? 'Find Track Near Map'
-    : (state.genKind === 'point_to_point' ? 'Route A → B' : (cycling ? 'Generate Ride Here' : 'Generate Run Here'));
+    : (state.genKind === 'point_to_point' ? 'Route A → B' : (cycling ? `Generate Ride${pinnedLbl}` : `Generate Run${pinnedLbl}`));
   const isP2pOpen = state.genKind === 'point_to_point' && sport !== 'track_run';
   if ($('p2p-panel')) {
     $('p2p-panel').classList.toggle('hidden', !isP2pOpen);
@@ -954,9 +1021,13 @@ function initMap() {
   setMapLayer('topo');
 
   map.on('click', async (e) => {
+    const pt = { lat: e.latlng.lat, lng: e.latlng.lng };
+    if (state.drawMode === 'pin') {
+      setLoopStartPoint(pt.lat, pt.lng);
+      return;
+    }
     const sport = $('sport-select').value;
     if (sport === 'treadmill') return;
-    const pt = { lat: e.latlng.lat, lng: e.latlng.lng };
     const cycling = isCyclingSport(sport);
     pushUndoSnapshot();
 
@@ -1125,9 +1196,11 @@ async function generateRouteHere({ silent = false } = {}) {
   btn.disabled = true;
   lbl.textContent = 'Generating...';
 
-  // Always generate from where the map is currently centered (startup centers on GPS when available)
+  // Use pinned loop start point if set, otherwise wherever the map is currently centered
   const mapCenter = map ? map.getCenter() : { lat: 40.7812, lng: -73.9665 };
-  const center = { lat: mapCenter.lat, lng: mapCenter.lng };
+  const center = state.loopStartPt
+    ? { lat: state.loopStartPt.lat, lng: state.loopStartPt.lng }
+    : { lat: mapCenter.lat, lng: mapCenter.lng };
 
   const distVal = getTargetDistValue();
   const targetDistM = state.units === 'mi' ? distVal * 1609.344 : distVal * 1000;
@@ -2253,16 +2326,10 @@ function bindEvents() {
   });
 
   // Map modes & layers
-  $('mode-snap').addEventListener('click', () => {
-    state.drawMode = 'snap';
-    $('mode-snap').classList.add('active');
-    $('mode-free').classList.remove('active');
-  });
-  $('mode-free').addEventListener('click', () => {
-    state.drawMode = 'free';
-    $('mode-free').classList.add('active');
-    $('mode-snap').classList.remove('active');
-  });
+  $('mode-snap').addEventListener('click', () => setDrawMode('snap'));
+  $('mode-free').addEventListener('click', () => setDrawMode('free'));
+  $('mode-pin')?.addEventListener('click', () => setDrawMode(state.drawMode === 'pin' ? 'snap' : 'pin'));
+  $('loop-start-clear-btn')?.addEventListener('click', () => clearLoopStartPoint());
   document.querySelectorAll('.layer-btn').forEach((b) => {
     b.addEventListener('click', () => setMapLayer(b.dataset.layer));
   });
@@ -2282,6 +2349,7 @@ function bindEvents() {
     pushUndoSnapshot();
     clearTimeout(autoElevTimer);
     elevFetchSeq++;
+    clearLoopStartPoint({ silent: true });
     if (state.importedFit) {
       state.importedFit = null;
       document.body.classList.remove('viewing-fit');
@@ -2362,7 +2430,7 @@ function bindEvents() {
       const rawVal = getTargetDistValue();
       const distM = state.units === 'mi' ? rawVal * 1609.344 : rawVal * 1000;
       const mapCenter = map ? map.getCenter() : { lat: 40.7812, lng: -73.9665 };
-      const center = mapCenter;
+      const center = state.loopStartPt || mapCenter;
       closeWorkoutOptions();
       switchView('map');
 
