@@ -381,35 +381,42 @@ export function simulateActivity(routePts, config) {
       if (geo.length > candidates.length) candidates = geo;
     }
 
-    // Distance-based baseline stop rate (matches realistic Strava elapsed vs moving time)
+    const estRunMin = (totalDistM / Math.max(0.5, baseSpeedMs)) / 60;
+
+    // Distance + time-based baseline stop rate (matches realistic Strava elapsed vs moving time)
     const miPerStop = isCycling
       ? (isTrailOrOffroad ? 11.0 : 6.5)
-      : (isTrailOrOffroad ? 5.0 : sport === 'walk' ? 3.5 : 2.1);
+      : (isTrailOrOffroad ? 3.4 : sport === 'walk' ? 3.0 : 1.7);
     const distBase = Math.max(0, Math.round(distMi / miPerStop));
+    const timeBase = isCycling ? 0 : Math.max(0, Math.round(estRunMin / (isTrailOrOffroad ? 22 : 12)));
 
-    // Blend distance baseline + intersection density, clamped to realistic per-mile bounds
-    const hitRate = isTrailOrOffroad ? 0.16 : (isCycling ? 0.24 : 0.22);
+    // Blend distance/time baseline + intersection density, clamped to realistic bounds
+    const hitRate = isTrailOrOffroad ? 0.16 : (isCycling ? 0.24 : 0.25);
     const fromIntersections = Math.round(candidates.reduce((sum, c) => sum + hitRate * Math.min(1.25, c.weight), 0));
-    const minStops = distMi >= (isCycling ? 5 : 1.5) ? Math.max(1, Math.floor(distMi / (isCycling ? 10 : 3.2))) : 0;
-    const maxStops = Math.min(40, Math.max(minStops, Math.ceil(distMi / (isCycling ? 4.0 : 1.4))));
-    const rawDesired = Math.round(distBase * 0.68 + fromIntersections * 0.42 + (rng() - 0.35));
+    const minStops = distMi >= (isCycling ? 5 : 1.5)
+      ? Math.max(1, isCycling ? Math.floor(distMi / 10) : Math.max(Math.floor(distMi / 2.6), Math.floor(estRunMin / 16)))
+      : 0;
+    const maxStops = Math.min(40, Math.max(minStops, isCycling ? Math.ceil(distMi / 4.0) : Math.ceil(Math.max(distMi / 1.1, estRunMin / 8))));
+    const rawDesired = isCycling
+      ? Math.round(distBase * 0.68 + fromIntersections * 0.42 + (rng() - 0.35))
+      : Math.round(Math.max(distBase, timeBase) * 0.72 + fromIntersections * 0.38 + (rng() - 0.3));
     const desiredCount = Math.max(minStops, Math.min(maxStops, rawDesired));
 
     // Weighted pick of real intersections first
     const pool = candidates.slice().sort((a, b) => (b.weight + rng() * 0.6) - (a.weight + rng() * 0.6));
-    const minFracGap = Math.max(0.025, (isCycling ? 750 : 420) / totalDistM);
+    const minFracGap = Math.max(0.025, (isCycling ? 750 : 380) / totalDistM);
     const chosenFracs = [];
     for (const c of pool) {
       if (pausePlan.length >= desiredCount) break;
       if (chosenFracs.some((f) => Math.abs(f - c.frac) < minFracGap)) continue;
       const heavy = c.weight >= 1.3;
-      const baseDur = isCycling ? (heavy ? 38 : 24) : (heavy ? 26 : 16);
-      const dur = Math.max(10, Math.round(baseDur * (0.78 + rng() * 0.6)));
+      const baseDur = isCycling ? (heavy ? 38 : 24) : (heavy ? 34 : 22);
+      const dur = Math.max(12, Math.round(baseDur * (0.78 + rng() * 0.6)));
       pausePlan.push({ frac: c.frac, durationSec: dur, reason: c.kind });
       chosenFracs.push(c.frac);
     }
 
-    // Fill remaining distance-based stops evenly where there aren't already pauses
+    // Fill remaining distance/time-based stops evenly where there aren't already pauses
     const remaining = Math.max(0, desiredCount - pausePlan.length);
     for (let i = 0; i < remaining; i++) {
       let bestF = (i + 1) / (remaining + 1) + (rng() - 0.5) * 0.08;
@@ -418,25 +425,41 @@ export function simulateActivity(routePts, config) {
         bestF = Math.max(0.07, Math.min(0.93, bestF + minFracGap * 1.15));
       }
       if (chosenFracs.some((f) => Math.abs(f - bestF) < minFracGap * 0.55)) continue;
-      const dur = Math.max(12, Math.round((isCycling ? 32 : 22) * (0.75 + rng() * 0.65)));
+      const dur = Math.max(14, Math.round((isCycling ? 32 : 28) * (0.75 + rng() * 0.65)));
       pausePlan.push({ frac: bestF, durationSec: dur, reason: 'distance' });
       chosenFracs.push(bestF);
     }
 
-    // Add realistic water / fuel / restroom stops on longer rides (>= 30 mi) & long runs (>= 12 mi)
-    const fuelThresholdMi = isCycling ? 30 : 12;
-    if (distMi >= fuelThresholdMi) {
-      const fuelEveryMi = isCycling ? 40 : 15;
-      const fuelCount = Math.min(6, Math.max(1, Math.floor(distMi / fuelEveryMi)));
+    // Add realistic water / fuel / restroom stops on longer rides (>= 30 mi) & longer runs (>= ~50 min or >= 7 mi)
+    const addFuel = isCycling ? distMi >= 30 : (estRunMin >= 50 || distMi >= 7);
+    if (addFuel) {
+      const fuelCount = isCycling
+        ? Math.min(6, Math.max(1, Math.floor(distMi / 40)))
+        : Math.min(6, Math.max(1, Math.floor(estRunMin / 52)));
       for (let i = 0; i < fuelCount; i++) {
         const targetF = Math.max(0.18, Math.min(0.88, (i + 1) / (fuelCount + 1) + (rng() - 0.5) * 0.06));
-        const fuelDur = Math.round((isCycling ? 155 : 105) * (0.75 + rng() * 0.65));
+        const fuelDur = Math.round((isCycling ? 155 : 115) * (0.78 + rng() * 0.5));
         const near = pausePlan.find((p) => Math.abs(p.frac - targetF) < 0.07);
         if (near) {
           near.durationSec = Math.max(near.durationSec, fuelDur);
           near.reason = 'fuel';
         } else if (pausePlan.length < 40) {
           pausePlan.push({ frac: targetF, durationSec: fuelDur, reason: 'fuel' });
+        }
+      }
+    }
+
+    // Scale running stop durations smoothly to match total run duration (~5-6m at 1h, ~10-13m at 22mi/165m)
+    if (!isCycling && pausePlan.length > 0 && estRunMin >= 10) {
+      const perMinSec = estRunMin <= 65 ? 5.6 : (3.8 + 117 / estRunMin);
+      const trailScale = isTrailOrOffroad ? 0.85 : 1.0;
+      const targetStopSec = Math.round(estRunMin * perMinSec * trailScale * (0.91 + rng() * 0.16));
+      const curTotal = pausePlan.reduce((sum, p) => sum + p.durationSec, 0);
+      if (curTotal > 0 && targetStopSec > curTotal * 1.08) {
+        const scale = Math.min(2.6, targetStopSec / curTotal);
+        for (const p of pausePlan) {
+          const cap = p.reason === 'fuel' ? 240 : 75;
+          p.durationSec = Math.max(12, Math.min(cap, Math.round(p.durationSec * scale)));
         }
       }
     }

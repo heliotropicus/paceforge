@@ -231,6 +231,9 @@ function decodePolyline6(str) {
 
 const FORBIDDEN_ROAD_RE = /\b(interstate|motorway|freeway|expressway|turnpike|thruway|i-\d+|private\s+road|private\s+drive)\b/i;
 
+// Additional highway patterns avoided strongly for running routes (matched against street_names / ref only)
+const RUN_HIGHWAY_RE = /\b(highway|hwy|us[\s-]*hwy|us[\s-]+\d+|state\s+(?:route|highway|hwy)|county\s+(?:highway|hwy)|(?:sr|sh|cr|ks|tx|ca|ny|fl|il|pa|oh|ga|nc|mi|nj|va|wa|az|ma|tn|in|mo|md|wi|co|mn|sc|al|la|ky|or|ok|ct|ut|ia|nv|ar|ms|nm|ne|id|wv|hi|nh|me|mt|ri|de|sd|nd|ak|vt|wy)[\s-]+\d+|route\s+\d+)\b/i;
+
 function valhallaHasForbiddenRoad(trip) {
   if (!trip || !Array.isArray(trip.legs)) return false;
   for (const leg of trip.legs) {
@@ -244,19 +247,49 @@ function valhallaHasForbiddenRoad(trip) {
   return false;
 }
 
+function valhallaHighwayDistanceM(trip) {
+  if (!trip || !Array.isArray(trip.legs)) return 0;
+  let hwyM = 0;
+  for (const leg of trip.legs) {
+    if (!Array.isArray(leg.maneuvers)) continue;
+    for (const m of leg.maneuvers) {
+      const names = (m.street_names || []).join(' ');
+      if (m.highway === true || (names && RUN_HIGHWAY_RE.test(names))) {
+        hwyM += (Number(m.length) || 0) * 1000;
+      }
+    }
+  }
+  return hwyM;
+}
+
 function osrmHasForbiddenRoad(route) {
   if (!route || !Array.isArray(route.legs)) return false;
   for (const leg of route.legs) {
     if (!Array.isArray(leg.steps)) continue;
     for (const s of leg.steps) {
       if (s.mode === 'ferry') return true;
-      if (FORBIDDEN_ROAD_RE.test(s.name || '')) return true;
+      if (FORBIDDEN_ROAD_RE.test(s.name || '') || FORBIDDEN_ROAD_RE.test(s.ref || '')) return true;
       if (s.intersections?.some((ix) => Array.isArray(ix.classes) && (ix.classes.includes('motorway') || ix.classes.includes('ferry')))) {
         return true;
       }
     }
   }
   return false;
+}
+
+function osrmHighwayDistanceM(route) {
+  if (!route || !Array.isArray(route.legs)) return 0;
+  let hwyM = 0;
+  for (const leg of route.legs) {
+    if (!Array.isArray(leg.steps)) continue;
+    for (const s of leg.steps) {
+      const nameAndRef = `${s.name || ''} ${s.ref || ''}`.trim();
+      if (nameAndRef && RUN_HIGHWAY_RE.test(nameAndRef)) {
+        hwyM += Number(s.distance) || 0;
+      }
+    }
+  }
+  return hwyM;
 }
 
 function extractValhallaIntersections(trip) {
@@ -384,7 +417,7 @@ export function computeBacktrackMetrics(pts) {
   return { backtrackM, backtrackRatio, uturns, score };
 }
 
-function parseValhallaTrip(trip) {
+function parseValhallaTrip(trip, profile = 'foot') {
   if (!trip || !Array.isArray(trip.legs) || trip.legs.length === 0) return null;
   if (valhallaHasForbiddenRoad(trip)) return null;
   const pts = [];
@@ -395,7 +428,8 @@ function parseValhallaTrip(trip) {
     }
   }
   if (pts.length < 2) return null;
-  return { points: pts, intersections: extractValhallaIntersections(trip) };
+  const highwayM = profile === 'bike' ? 0 : valhallaHighwayDistanceM(trip);
+  return { points: pts, intersections: extractValhallaIntersections(trip), highwayM };
 }
 
 async function routeWithValhalla(waypoints, profile = 'foot', timeoutMs = 6000) {
@@ -425,9 +459,12 @@ async function routeWithValhalla(waypoints, profile = 'foot', timeoutMs = 6000) 
       : {
           pedestrian: {
             use_ferry: 0,
-            use_living_streets: 0.85,
-            walkway_factor: 0.78,
-            sidewalk_factor: 0.8,
+            use_living_streets: 0.95,
+            use_tracks: 0.75,
+            walkway_factor: 0.45,
+            sidewalk_factor: 0.55,
+            alley_factor: 4.0,
+            driveway_factor: 10.0,
             max_hiking_difficulty: 2,
             shortest: false,
           },
@@ -446,26 +483,33 @@ async function routeWithValhalla(waypoints, profile = 'foot', timeoutMs = 6000) 
     if (!resp.ok) return null;
     const data = await resp.json();
     const candidates = [];
-    const primary = parseValhallaTrip(data?.trip);
+    const primary = parseValhallaTrip(data?.trip, profile);
     if (primary) candidates.push(primary);
     if (Array.isArray(data?.alternates)) {
       for (const alt of data.alternates) {
-        const parsed = parseValhallaTrip(alt?.trip);
+        const parsed = parseValhallaTrip(alt?.trip, profile);
         if (parsed) candidates.push(parsed);
       }
     }
     if (candidates.length === 0) return null;
     if (candidates.length === 1) return candidates[0];
 
-    // Prefer the alternate with the fewest backtracks/U-turns (without taking a wildly longer detour)
+    // Prefer highway-free and lowest-backtrack alternate (allow slightly longer detour to avoid highways)
     const baseLen = polylineLength(candidates[0].points);
+    const scoreCand = (c) => {
+      const cLen = polylineLength(c.points);
+      const lenRatio = baseLen > 100 ? cLen / baseLen : 1;
+      const hwyRatio = !isBike && cLen > 50 ? (c.highwayM || 0) / cLen : 0;
+      const hwyPenalty = !isBike && (c.highwayM || 0) > 25 ? 4.0 + hwyRatio * 12.0 : 0;
+      return computeBacktrackMetrics(c.points).score + Math.max(0, lenRatio - 1) * 0.8 + hwyPenalty;
+    };
     let best = candidates[0];
-    let bestCost = computeBacktrackMetrics(best.points).score;
+    let bestCost = scoreCand(best);
     for (let i = 1; i < candidates.length; i++) {
       const c = candidates[i];
       const lenRatio = baseLen > 100 ? polylineLength(c.points) / baseLen : 1;
-      if (lenRatio > 1.35) continue;
-      const cost = computeBacktrackMetrics(c.points).score + Math.max(0, lenRatio - 1) * 0.8;
+      if (lenRatio > 1.5 && (best.highwayM || 0) <= 25) continue;
+      const cost = scoreCand(c);
       if (cost < bestCost) {
         bestCost = cost;
         best = c;
@@ -493,7 +537,11 @@ async function routeWithOsmProfile(waypoints, profile = 'foot', timeoutMs = 6500
     if (!route || osrmHasForbiddenRoad(route)) return null;
     const coords = route?.geometry?.coordinates;
     if (Array.isArray(coords) && coords.length >= 2) {
-      return { points: coords.map(([lng, lat]) => ({ lat, lng })), intersections: [] };
+      return {
+        points: coords.map(([lng, lat]) => ({ lat, lng })),
+        intersections: [],
+        highwayM: isBike ? 0 : osrmHighwayDistanceM(route),
+      };
     }
     return null;
   } catch {
@@ -509,17 +557,35 @@ async function routeWithOsmProfile(waypoints, profile = 'foot', timeoutMs = 6500
  */
 export async function snapSegmentOSRM(fromPt, toPt, profile = 'foot') {
   if (!fromPt || !toPt || !Number.isFinite(fromPt.lat) || !Number.isFinite(toPt.lat)) {
-    return { snapped: false, points: [], intersections: [] };
+    return { snapped: false, points: [], intersections: [], highwayM: 0 };
   }
   const pair = [fromPt, toPt];
   const valRes = await routeWithValhalla(pair, profile, 7500);
-  if (valRes) {
-    return { snapped: true, points: cleanRoutedGeometry(valRes.points), intersections: valRes.intersections };
+  if (valRes && (profile === 'bike' || (valRes.highwayM || 0) <= 25)) {
+    return {
+      snapped: true,
+      points: cleanRoutedGeometry(valRes.points),
+      intersections: valRes.intersections,
+      highwayM: valRes.highwayM || 0,
+    };
   }
 
   const osmRes = await routeWithOsmProfile(pair, profile, 7500);
-  if (osmRes) {
-    return { snapped: true, points: cleanRoutedGeometry(osmRes.points), intersections: osmRes.intersections };
+  if (osmRes && (!valRes || (osmRes.highwayM || 0) < (valRes.highwayM || 0))) {
+    return {
+      snapped: true,
+      points: cleanRoutedGeometry(osmRes.points),
+      intersections: osmRes.intersections,
+      highwayM: osmRes.highwayM || 0,
+    };
+  }
+  if (valRes) {
+    return {
+      snapped: true,
+      points: cleanRoutedGeometry(valRes.points),
+      intersections: valRes.intersections,
+      highwayM: valRes.highwayM || 0,
+    };
   }
 
   return {
@@ -529,15 +595,17 @@ export async function snapSegmentOSRM(fromPt, toPt, profile = 'foot') {
       { lat: toPt.lat, lng: toPt.lng },
     ],
     intersections: [],
+    highwayM: 0,
   };
 }
 
 /**
  * Snap an entire polyline of sparse control points strictly using pedestrian/bicycle routing
- * (Valhalla -> OSM routed-foot/bike), rejecting motorways/interstates/ferries/private roads.
+ * (Valhalla -> OSM routed-foot/bike), rejecting motorways/interstates/ferries/private roads
+ * and strongly avoiding US/State/County highways for runs.
  */
 export async function snapRouteToRoads(waypoints, profile = 'foot') {
-  if (waypoints.length < 2) return { snapped: false, points: waypoints, intersections: [] };
+  if (waypoints.length < 2) return { snapped: false, points: waypoints, intersections: [], highwayM: 0 };
   // Downsample to max 20 waypoints to stay well within request limits
   const maxWp = 20;
   let chosen = waypoints;
@@ -550,12 +618,19 @@ export async function snapRouteToRoads(waypoints, profile = 'foot') {
   }
 
   const valRes = await routeWithValhalla(chosen, profile, 7000);
-  if (valRes) return { snapped: true, points: valRes.points, intersections: valRes.intersections };
+  if (valRes && (profile === 'bike' || (valRes.highwayM || 0) <= 25)) {
+    return { snapped: true, points: valRes.points, intersections: valRes.intersections, highwayM: valRes.highwayM || 0 };
+  }
 
   const osmRes = await routeWithOsmProfile(chosen, profile, 7000);
-  if (osmRes) return { snapped: true, points: osmRes.points, intersections: osmRes.intersections };
+  if (osmRes && (!valRes || (osmRes.highwayM || 0) < (valRes.highwayM || 0))) {
+    return { snapped: true, points: osmRes.points, intersections: osmRes.intersections, highwayM: osmRes.highwayM || 0 };
+  }
+  if (valRes) {
+    return { snapped: true, points: valRes.points, intersections: valRes.intersections, highwayM: valRes.highwayM || 0 };
+  }
 
-  return { snapped: false, points: waypoints, intersections: [] };
+  return { snapped: false, points: waypoints, intersections: [], highwayM: 0 };
 }
 
 /**
@@ -708,8 +783,11 @@ export async function generateSmartRouteHere(lat, lng, targetDistM = 8047, kind 
       const len = polylineLength(cleaned);
       const bt = isOutBack ? { backtrackRatio: 0, uturns: 0, score: 0 } : computeBacktrackMetrics(cleaned);
       const distErr = targetDistM > 50 ? Math.abs(len - targetDistM) / targetDistM : 0;
-      const rank = bt.score + distErr * 1.4;
-      return { heading: hTry, cleaned, len, bt, rank, intersections: attemptRes.intersections || [] };
+      const hwyM = profile === 'bike' ? 0 : (attemptRes.highwayM || 0);
+      const hwyRatio = len > 50 ? hwyM / len : 0;
+      const hwyPenalty = profile !== 'bike' && hwyM > 25 ? 4.0 + hwyRatio * 12.0 : 0;
+      const rank = bt.score + distErr * 1.4 + hwyPenalty;
+      return { heading: hTry, cleaned, len, bt, highwayM: hwyM, rank, intersections: attemptRes.intersections || [] };
     });
   });
 
@@ -731,9 +809,11 @@ export async function generateSmartRouteHere(lat, lng, targetDistM = 8047, kind 
         const retryClean = cleanRoutedGeometry(retry.points, cleanOpts);
         const retryLen = polylineLength(retryClean);
         const retryBt = isOutBack ? { score: 0, backtrackRatio: 0 } : computeBacktrackMetrics(retryClean);
+        const retryHwyM = profile === 'bike' ? 0 : (retry.highwayM || 0);
         const closerDist = Math.abs(retryLen - targetDistM) < Math.abs(actualLen - targetDistM);
         const acceptableBt = isOutBack || retryBt.score <= best.bt.score + 0.8;
-        if (closerDist && acceptableBt) {
+        const acceptableHwy = profile === 'bike' || retryHwyM <= Math.max(25, best.highwayM || 0);
+        if (closerDist && acceptableBt && acceptableHwy) {
           cleaned = retryClean;
           intersections = retry.intersections || [];
         }
