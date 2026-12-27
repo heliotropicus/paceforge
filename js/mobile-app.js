@@ -1728,9 +1728,9 @@ function syncDeviceFieldsToUI() {
 
 function readDeviceFieldsFromUI() {
   state.deviceCfg.manufacturer = parseInt($('dev-mfr').value, 10) || 23;
-  state.deviceCfg.product = parseInt($('dev-prod').value, 10) || 243;
+  state.deviceCfg.product = parseInt($('dev-prod').value, 10) || 66;
   state.deviceCfg.productName = $('dev-name').value.trim() || 'Suunto Race 2';
-  state.deviceCfg.serialNumber = (parseInt($('dev-serial').value, 10) || 412389021) >>> 0;
+  state.deviceCfg.serialNumber = (parseInt($('dev-serial').value, 10) || 415348972) >>> 0;
   state.deviceCfg.softwareVersion = parseFloat($('dev-sw').value) || 2.56;
   state.deviceCfg.hasBarometer = $('dev-baro').checked;
   state.deviceCfg.includeSuuntoDevFields = $('dev-suunto-fields').checked;
@@ -2632,7 +2632,7 @@ function bindEvents() {
       if (!parsed.fileId) throw new Error('No file_id message found.');
       const di = parsed.deviceInfos.find((d) => d.deviceIndex === 0) || parsed.deviceInfos[0] || {};
       state.deviceCfg.manufacturer = parsed.fileId.manufacturer ?? di.manufacturer ?? 23;
-      state.deviceCfg.product = parsed.fileId.product ?? di.product ?? 243;
+      state.deviceCfg.product = parsed.fileId.product ?? di.product ?? 66;
       state.deviceCfg.serialNumber = (parsed.fileId.serialNumber ?? di.serialNumber ?? state.deviceCfg.serialNumber) >>> 0;
       state.deviceCfg.productName = di.productName || parsed.fileId.productName || 'Suunto Race 2';
       if (di.softwareVersion > 0) state.deviceCfg.softwareVersion = di.softwareVersion;

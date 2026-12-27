@@ -23,16 +23,17 @@ export const DEVICE_PRESETS = [
     brand: 'Suunto',
     modelCode: 'OW243',
     manufacturer: 23, // suunto
-    product: 243,     // Default placeholder; customizable or clonable from a real Race 2 FIT file
+    product: 66,      // Cloned from real Suunto Race 2 .FIT
     productName: 'Suunto Race 2',
-    softwareVersion: 2.56, // 2.56.30 -> FIT scale 100 = 256
+    softwareVersion: 2.56, // 2.56 -> FIT scale 100 = 256
     hardwareVersion: 30,
-    serialPrefix: 412000000,
+    serialPrefix: 415000000,
+    defaultSerial: 415348972,
     hasBarometer: true,
     batteryStatus: 2, // good
     sourceType: 5,    // local
     deviceType: 0,
-    notes: 'ANT+ manufacturer 23 (Suunto), model OW243, FusedAlti™ barometer enabled. Drop a real exported Race 2 .fit file below to clone its exact internal product ID for guaranteed Strava badge matching.',
+    notes: 'ANT+ manufacturer 23 (Suunto), product 66, model OW243, firmware 2.56, FusedAlti™ barometer enabled.',
     creatorString: 'Suunto Race 2 with barometer',
     defaultGpsJitter: 1.4,
     defaultDistanceFilter: 0.0,
@@ -218,7 +219,7 @@ export const DEVICE_PRESETS = [
 
 const STORAGE_KEY = 'paceforge_device_config_v1';
 
-export function randomSerial(prefix = 412000000) {
+export function randomSerial(prefix = 415000000) {
   return (prefix + Math.floor(Math.random() * 8999999)) >>> 0;
 }
 
@@ -233,7 +234,7 @@ export function loadDeviceConfig() {
     manufacturer: def.manufacturer,
     product: def.product,
     productName: def.productName,
-    serialNumber: randomSerial(def.serialPrefix),
+    serialNumber: def.defaultSerial ?? randomSerial(def.serialPrefix),
     softwareVersion: def.softwareVersion,
     hardwareVersion: def.hardwareVersion,
     hasBarometer: def.hasBarometer,
@@ -245,7 +246,16 @@ export function loadDeviceConfig() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    return { ...fallback, ...parsed };
+    const merged = { ...fallback, ...parsed };
+    // Migrate untouched legacy placeholder (product 243 -> real cloned Race 2 product 66)
+    if (merged.presetId === 'suunto_race_2' && !merged.clonedFromFile && Number(merged.product) === 243) {
+      merged.product = def.product;
+      merged.serialNumber = def.defaultSerial;
+      merged.softwareVersion = def.softwareVersion;
+      merged.hasBarometer = true;
+      merged.includeSuuntoDevFields = true;
+    }
+    return merged;
   } catch {
     return fallback;
   }

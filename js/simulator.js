@@ -859,7 +859,7 @@ export function simulateActivity(routePts, config) {
     } else {
       // Running metabolic energy: ~1.036 kcal/kg/km * Minetti grade ratio (blended with HR Keytel for realism)
       const mechKcalSec = 1.036 * weightKg * (v / 1000) * minettiCostRatio(g);
-      const hrKcalMin = Math.max(1.5, (-55.0969 + 0.6309 * r.hr + 0.1988 * weightKg + 0.2017 * Number(config.age ?? 32)) / 4.184);
+      const hrKcalMin = Math.max(1.5, (-55.0969 + 0.6309 * r.hr + 0.1988 * weightKg + 0.2017 * Number(config.age ?? 28)) / 4.184);
       kcalPerSec = mechKcalSec * 0.65 + (hrKcalMin / 60) * 0.35;
     }
     totalKcal += kcalPerSec;
@@ -1121,7 +1121,7 @@ export function simulateActivity(routePts, config) {
     athlete: {
       weightKg,
       heightM: Number(config.heightM ?? 1.78),
-      age: Number(config.age ?? 32),
+      age: Number(config.age ?? 28),
       maxHr,
       restHr,
       lthr,

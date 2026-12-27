@@ -307,7 +307,7 @@ export function encodeFitActivity(sim, deviceCfg, options = {}) {
   const productNameStr = (deviceCfg.productName || 'Suunto Race 2').slice(0, 23);
   const prodNameLen = 24;
   const swVerScaled = Math.round((deviceCfg.softwareVersion ?? 2.56) * 100);
-  const serialNum = (deviceCfg.serialNumber >>> 0) || 412389021;
+  const serialNum = (deviceCfg.serialNumber >>> 0) || 415348972;
 
   // Local message numbers:
   // 0: file_id, 1: file_creator, 2: device_info, 3: event, 4: record,
@@ -351,7 +351,7 @@ export function encodeFitActivity(sim, deviceCfg, options = {}) {
     { key: 'default_max_heart_rate', num: 11, bt: BT.UINT8 },
   ]);
   enc.writeData(10, {
-    age: Math.max(10, Math.min(110, Math.round(sim.athlete?.age ?? 32))),
+    age: Math.max(10, Math.min(110, Math.round(sim.athlete?.age ?? 28))),
     height: Math.max(100, Math.min(250, Math.round((sim.athlete?.heightM ?? 1.78) * 100))),
     weight: Math.max(300, Math.min(2000, Math.round((sim.athlete?.weightKg ?? 72) * 10))),
     resting_heart_rate: Math.max(30, Math.min(120, Math.round(sim.athlete?.restHr ?? 52))),
