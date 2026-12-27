@@ -1127,11 +1127,9 @@ async function generateRouteHere({ silent = false } = {}) {
   btn.disabled = true;
   lbl.textContent = 'Generating...';
 
-  // For Track Run, always search around where the map is focused (never fall back to GPS)
+  // Always generate from where the map is currently centered (startup centers on GPS when available)
   const mapCenter = map ? map.getCenter() : { lat: 40.7812, lng: -73.9665 };
-  const center = state.userLatLng
-    ? { lat: state.userLatLng.lat, lng: state.userLatLng.lng }
-    : mapCenter;
+  const center = { lat: mapCenter.lat, lng: mapCenter.lng };
 
   const distVal = getTargetDistValue();
   const targetDistM = state.units === 'mi' ? distVal * 1609.344 : distVal * 1000;
@@ -2366,7 +2364,7 @@ function bindEvents() {
       const rawVal = getTargetDistValue();
       const distM = state.units === 'mi' ? rawVal * 1609.344 : rawVal * 1000;
       const mapCenter = map ? map.getCenter() : { lat: 40.7812, lng: -73.9665 };
-      const center = state.userLatLng || mapCenter;
+      const center = mapCenter;
       closeWorkoutOptions();
       switchView('map');
 
